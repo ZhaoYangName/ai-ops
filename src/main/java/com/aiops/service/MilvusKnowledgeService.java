@@ -7,6 +7,7 @@ import io.milvus.v2.client.MilvusClientV2;
 import io.milvus.v2.service.vector.request.DeleteReq;
 import io.milvus.v2.service.vector.request.InsertReq;
 import io.milvus.v2.service.vector.response.InsertResp;
+import io.milvus.v2.service.vector.request.data.EmbeddedText;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.stereotype.Service;
 import io.milvus.v2.service.vector.request.SearchReq;
@@ -245,4 +246,85 @@ public class MilvusKnowledgeService {
         );
     }
 
+
+    /**
+     * BM25 关键词检索（指定知识库）
+     */
+    public List<Map<String, Object>> searchKnowledgeBM25(
+            String knowledgeId,
+            String question) {
+
+        SearchReq request = SearchReq.builder()
+                .collectionName("ai_ops_knowledge_v2")
+                .data(Collections.singletonList(
+                        new EmbeddedText(question)))
+                .annsField("sparse_vector")
+                .topK(3)
+                .filter("knowledge_id == {knowledgeId}")
+                .filterTemplateValues(
+                        Collections.singletonMap("knowledgeId", knowledgeId)
+                )
+                .outputFields(Arrays.asList(
+                        "knowledge_id",
+                        "document_id",
+                        "chunk_index",
+                        "content"
+                ))
+                .build();
+
+        SearchResp response = milvusClient.search(request);
+
+        return extractSearchResults(response);
+    }
+
+    /**
+     * BM25 关键词检索（全部知识库）
+     */
+    public List<Map<String, Object>> searchKnowledgeBM25(
+            String question) {
+
+        SearchReq request = SearchReq.builder()
+                .collectionName("ai_ops_knowledge_v2")
+                .data(Collections.singletonList(
+                        new EmbeddedText(question)))
+                .annsField("sparse_vector")
+                .topK(3)
+                .outputFields(Arrays.asList(
+                        "knowledge_id",
+                        "document_id",
+                        "chunk_index",
+                        "content"
+                ))
+                .build();
+
+        SearchResp response = milvusClient.search(request);
+
+        return extractSearchResults(response);
+    }
+
+    /**
+     * 提取 Milvus 检索结果
+     */
+    private List<Map<String, Object>> extractSearchResults(
+            SearchResp response) {
+
+        List<Map<String, Object>> results = new ArrayList<>();
+
+        for (List<SearchResp.SearchResult> hits
+                : response.getSearchResults()) {
+
+            for (SearchResp.SearchResult hit : hits) {
+
+                Map<String, Object> item = new HashMap<>();
+
+                item.put("id", hit.getId());
+                item.put("score", hit.getScore());
+                item.putAll(hit.getEntity());
+
+                results.add(item);
+            }
+        }
+
+        return results;
+    }
 }

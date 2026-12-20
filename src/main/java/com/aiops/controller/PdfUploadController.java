@@ -2,6 +2,7 @@
 package com.aiops.controller;
 
 import com.aiops.service.KnowledgeImportService;
+import com.aiops.service.MilvusKnowledgeService;
 import com.aiops.service.PdfParserService;
 import com.aiops.service.TextChunkService;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,23 +19,25 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/document")
+
 public class PdfUploadController {
 
     private final PdfParserService pdfParserService;
     private final TextChunkService textChunkService;
     private final KnowledgeImportService knowledgeImportService;
+    private final MilvusKnowledgeService milvusKnowledgeService;
+
 
     @Value("${aiops.file.upload-dir}")
     private String uploadDir;
 
-    public PdfUploadController(
-            PdfParserService pdfParserService,
-            TextChunkService textChunkService,
-            KnowledgeImportService knowledgeImportService) {
 
+    public PdfUploadController(PdfParserService pdfParserService, TextChunkService textChunkService,
+                               KnowledgeImportService knowledgeImportService, MilvusKnowledgeService milvusKnowledgeService) {
         this.pdfParserService = pdfParserService;
         this.textChunkService = textChunkService;
         this.knowledgeImportService = knowledgeImportService;
+        this.milvusKnowledgeService = milvusKnowledgeService;
     }
 
     /**
@@ -160,5 +163,22 @@ public class PdfUploadController {
 
             throw e;
         }
+    }
+
+
+    /**
+     * BM25 关键词检索测试
+     */
+    @GetMapping("/bm25-test")
+    public List<Map<String, Object>> bm25Test(
+            @RequestParam String question,
+            @RequestParam(required = false) String knowledgeId) {
+
+        if (knowledgeId == null || knowledgeId.isBlank()) {
+            return milvusKnowledgeService.searchKnowledgeBM25(question);
+        }
+
+        return milvusKnowledgeService.searchKnowledgeBM25(
+                knowledgeId, question);
     }
 }
