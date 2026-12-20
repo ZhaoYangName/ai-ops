@@ -231,4 +231,18 @@ public class MilvusKnowledgeService {
         return response.toString();
     }
 
+
+    /**
+     * 删除 V2 Collection 中指定文档的所有切片
+     */
+    public void deleteDocumentV2(String documentId) {
+
+        milvusClient.delete(
+                DeleteReq.builder()
+                        .collectionName("ai_ops_knowledge_v2")
+                        .filter("document_id == \"" + documentId + "\"")
+                        .build()
+        );
+    }
+
 }

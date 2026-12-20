@@ -130,9 +130,11 @@ public class KnowledgeImportService {
                 throw new RuntimeException("PDF 未解析到有效文本切片");
             }
 
-            // 8. 写入 Milvus
+            // 8. 写入 Milvus V2 Collection
+            // Dense Vector 由 Java 生成
+            // Sparse Vector 由 Milvus BM25 Function 自动生成
             for (int i = 0; i < chunks.size(); i++) {
-                milvusKnowledgeService.insertKnowledge(
+                milvusKnowledgeService.insertKnowledgeV2(
                         finalKnowledgeId,
                         documentId,
                         i,
@@ -163,9 +165,9 @@ public class KnowledgeImportService {
 
         } catch (Exception e) {
 
-            // 清理已经写入 Milvus 的向量
+            // 清理已经写入 V2 Collection 的向量
             try {
-                milvusKnowledgeService.deleteDocument(documentId);
+                milvusKnowledgeService.deleteDocumentV2(documentId);
             } catch (Exception cleanupException) {
                 e.addSuppressed(cleanupException);
             }
@@ -180,7 +182,7 @@ public class KnowledgeImportService {
             }
 
             if (e.getSuppressed().length > 0) {
-                errorMessage += "；Milvus 向量清理失败："
+                errorMessage += "；Milvus V2 向量清理失败："
                         + e.getSuppressed()[0].getMessage();
             }
 
@@ -235,7 +237,6 @@ public class KnowledgeImportService {
             return "Redis 运维知识库";
         }
 
-        // 默认使用 PDF 文件名作为知识库名称
         int index = filename.lastIndexOf(".");
         return index > 0 ? filename.substring(0, index) : filename;
     }

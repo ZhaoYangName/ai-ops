@@ -21,7 +21,6 @@ import java.util.UUID;
 public class PdfUploadController {
 
     private final PdfParserService pdfParserService;
-
     private final TextChunkService textChunkService;
     private final KnowledgeImportService knowledgeImportService;
 
@@ -32,6 +31,7 @@ public class PdfUploadController {
             PdfParserService pdfParserService,
             TextChunkService textChunkService,
             KnowledgeImportService knowledgeImportService) {
+
         this.pdfParserService = pdfParserService;
         this.textChunkService = textChunkService;
         this.knowledgeImportService = knowledgeImportService;
@@ -39,6 +39,7 @@ public class PdfUploadController {
 
     /**
      * 上传 PDF 并提取文本
+     * 仅用于文件上传和 PDF 解析测试，不写入知识库
      */
     @PostMapping("/upload")
     public Map<String, Object> upload(
@@ -60,7 +61,7 @@ public class PdfUploadController {
         Path directory = Paths.get(uploadDir);
         Files.createDirectories(directory);
 
-        // 2. 生成新的文件名，避免重名覆盖
+        // 2. 生成新的文件名
         String filename = UUID.randomUUID() + ".pdf";
         Path targetPath = directory.resolve(filename);
 
@@ -81,9 +82,13 @@ public class PdfUploadController {
         );
     }
 
+    /**
+     * PDF 文本切片测试
+     */
     @GetMapping("/chunk-test")
     public Map<String, Object> chunkTest(
-            @RequestParam("filePath") String filePath) throws IOException {
+            @RequestParam("filePath") String filePath)
+            throws IOException {
 
         String content = pdfParserService.parse(
                 Paths.get(filePath).toFile());
@@ -96,6 +101,12 @@ public class PdfUploadController {
         );
     }
 
+    /**
+     * 导入 PDF 到知识库
+     * 通过 KnowledgeImportService 完成：
+     * PDF 解析 -> 文本切片 -> Dense 向量生成 -> Milvus V2 入库
+     * Sparse Vector 由 Milvus BM25 Function 自动生成
+     */
     @PostMapping("/import")
     public Map<String, Object> importPdf(
             @RequestParam("file") MultipartFile file,
@@ -115,15 +126,18 @@ public class PdfUploadController {
             throw new IllegalArgumentException("目前只支持 PDF 文件");
         }
 
+        // 1. 生成存储文件名
         String storedFilename = UUID.randomUUID() + ".pdf";
 
+        // 2. 创建上传目录
         Path uploadPath = Paths.get(uploadDir);
         Files.createDirectories(uploadPath);
 
+        // 3. 保存 PDF 文件
         Path targetPath = uploadPath.resolve(storedFilename);
-
         file.transferTo(targetPath.toFile());
 
+        // 4. 调用知识库导入服务
         try {
             return knowledgeImportService.importPdf(
                     knowledgeId,
@@ -134,7 +148,10 @@ public class PdfUploadController {
                     storedFilename,
                     file.getSize()
             );
+
         } catch (Exception e) {
+
+            // 导入失败时删除上传的 PDF 文件
             try {
                 Files.deleteIfExists(targetPath);
             } catch (IOException deleteException) {
@@ -144,6 +161,4 @@ public class PdfUploadController {
             throw e;
         }
     }
-
-
 }
