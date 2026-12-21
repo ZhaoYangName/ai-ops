@@ -181,4 +181,17 @@ public class PdfUploadController {
         return milvusKnowledgeService.searchKnowledgeBM25(
                 knowledgeId, question);
     }
+
+    @GetMapping("/hybrid-test")
+    public List<Map<String, Object>> hybridTest(
+            @RequestParam String question,
+            @RequestParam(required = false) String knowledgeId) {
+
+        if (knowledgeId == null || knowledgeId.isBlank()) {
+            return milvusKnowledgeService.searchKnowledgeHybrid(question);
+        }
+
+        return milvusKnowledgeService.searchKnowledgeHybrid(
+                knowledgeId, question);
+    }
 }

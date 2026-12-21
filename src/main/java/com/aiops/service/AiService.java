@@ -143,7 +143,7 @@ public class AiService {
     }
 
     /**
-     * 知识库检索
+     * 混合知识检索：Dense + BM25 + RRF + Rerank
      */
     private List<Map<String, Object>> searchKnowledge(
             String knowledgeId,
@@ -152,9 +152,17 @@ public class AiService {
         List<Map<String, Object>> results;
 
         if (knowledgeId != null && !knowledgeId.isBlank()) {
-            results = knowledgeService.searchKnowledge(knowledgeId, question);
+
+            // 指定知识库：Dense + BM25 + RRF + Rerank
+            results = knowledgeService.searchKnowledgeHybrid(
+                    knowledgeId,
+                    question
+            );
+
         } else {
-            results = knowledgeService.searchKnowledge(question);
+
+            // 全部知识库：Dense + BM25 + RRF + Rerank
+            results = knowledgeService.searchKnowledgeHybrid(question);
         }
 
         return results == null ? List.of() : results;
