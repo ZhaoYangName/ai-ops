@@ -80,7 +80,6 @@ public class UnifiedToolCallbackProvider implements ToolCallbackProvider {
                         "[UnifiedTools] MCP 工具发现失败，本次仅使用本地工具：{}",
                         e.getMessage()
                 );
-
                 // 让后续请求重新尝试发现工具
                 try {
                     provider.invalidateCache();

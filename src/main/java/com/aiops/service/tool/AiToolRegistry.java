@@ -17,6 +17,7 @@ public class AiToolRegistry {
      * 获取全部工具，供 MCP Server 暴露
      */
     public Object[] getTools() {
+        System.out.println("[LocalTools] 本地工具数量：" + tools.size());
         return tools.toArray();
     }
 
