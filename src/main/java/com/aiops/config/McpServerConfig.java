@@ -1,7 +1,7 @@
 
 package com.aiops.config;
 
-import com.aiops.service.tool.AiToolRegistry;
+import com.aiops.service.tool.McpServerToolRegistry;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.method.MethodToolCallbackProvider;
 import org.springframework.context.annotation.Bean;
@@ -15,10 +15,10 @@ public class McpServerConfig {
      */
     @Bean
     public ToolCallbackProvider aiOpsMcpTools(
-            AiToolRegistry aiToolRegistry) {
+            McpServerToolRegistry mcpServerToolRegistry) {
 
         return MethodToolCallbackProvider.builder()
-                .toolObjects(aiToolRegistry.getTools())
+                .toolObjects(mcpServerToolRegistry.getTools())
                 .build();
     }
 }

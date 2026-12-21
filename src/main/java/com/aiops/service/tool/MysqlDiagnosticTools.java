@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 
 @Component
-public class MysqlDiagnosticTools implements AiTool {
+public class MysqlDiagnosticTools implements AiTool, McpServerTool {
 
     private final JdbcTemplate jdbcTemplate;
 
