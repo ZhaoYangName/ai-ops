@@ -1,4 +1,3 @@
-
 package com.aiops.service.tool;
 
 import org.springframework.stereotype.Component;
@@ -15,15 +14,12 @@ public class AiToolRegistry {
     }
 
     /**
-     * 获取所有注册的 AI 工具
+     * 获取全部工具，供 MCP Server 暴露
      */
     public Object[] getTools() {
         return tools.toArray();
     }
 
-    /**
-     * 获取当前注册的工具数量
-     */
     public int getToolCount() {
         return tools.size();
     }

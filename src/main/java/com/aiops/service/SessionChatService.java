@@ -5,6 +5,7 @@ import com.aiops.entity.AiDiagnosticReport;
 import com.aiops.entity.KnowledgeBase;
 import com.aiops.service.advisor.OpsAdvisor;
 import com.aiops.service.tool.AiToolRegistry;
+import com.aiops.service.tool.UnifiedToolCallbackProvider;
 import io.micrometer.observation.ObservationRegistry;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
@@ -16,6 +17,7 @@ import org.springframework.util.MimeTypeUtils;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.ai.template.st.StTemplateRenderer;
 import org.springframework.ai.chat.prompt.PromptTemplate;
+import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
 import com.aiops.service.prompt.OpsPromptTemplates;
 
 import java.io.IOException;
@@ -27,15 +29,18 @@ public class SessionChatService {
 
     private final ChatClient chatClient;
     private final ChatClient routingChatClient;
-    private final AiToolRegistry aiToolRegistry;
+    private final UnifiedToolCallbackProvider unifiedToolCallbackProvider;
+    private final SyncMcpToolCallbackProvider mcpToolCallbackProvider;
 
     public SessionChatService(
             ChatModel chatModel,
             SessionService sessionService,
-            AiToolRegistry aiToolRegistry,
-            ObservationRegistry aiObservationRegistry) {
+            UnifiedToolCallbackProvider unifiedToolCallbackProvider,
+            ObservationRegistry aiObservationRegistry,
+            SyncMcpToolCallbackProvider mcpToolCallbackProvider) {
 
-        this.aiToolRegistry = aiToolRegistry;
+        this.unifiedToolCallbackProvider  = unifiedToolCallbackProvider ;
+        this.mcpToolCallbackProvider = mcpToolCallbackProvider;
 
         // 正式问答客户端：保留 Session Memory
         this.chatClient = ChatClient.builder(
@@ -46,7 +51,8 @@ public class SessionChatService {
                 )
                 .defaultAdvisors(
                         SessionAdvisors.builder(sessionService).build()
-                ).defaultAdvisors(new OpsAdvisor())
+                )
+                .defaultAdvisors(new OpsAdvisor())
                 .build();
 
         // 知识库路由客户端：不使用 Session Memory，不注册运维工具
@@ -148,7 +154,7 @@ public class SessionChatService {
         return chatClient.prompt()
                 .system(systemPrompt)
                 .user(question)
-                .tools(aiToolRegistry.getTools())
+                .tools(unifiedToolCallbackProvider)
                 .advisors(SessionAdvisors.session(conversationId))
                 .call()
                 .content();
@@ -173,7 +179,7 @@ public class SessionChatService {
 
         return chatClient.prompt()
                 .system(systemPrompt)
-                .tools(aiToolRegistry.getTools())
+                .tools(unifiedToolCallbackProvider)
                 .advisors(SessionAdvisors.session(conversationId))
                 .call()
                 .entity(AiDiagnosticReport.class);
@@ -223,7 +229,7 @@ public class SessionChatService {
                                 resource
                         )
                 )
-                .tools(aiToolRegistry.getTools())
+                .tools(unifiedToolCallbackProvider)
                 .advisors(SessionAdvisors.session(conversationId))
                 .call()
                 .content();
@@ -277,7 +283,7 @@ public class SessionChatService {
                                 MimeTypeUtils.parseMimeType(contentType),
                                 resource
                         ))
-                .tools(aiToolRegistry.getTools())
+                .tools(unifiedToolCallbackProvider)
                 .advisors(SessionAdvisors.session(conversationId))
                 .call()
                 .entity(AiDiagnosticReport.class);
