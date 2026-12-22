@@ -56,6 +56,19 @@ public class OpsPromptTemplates {
         6. 数据不足以判断时，riskLevel 返回 UNKNOWN。
         7. 所有字段都需要有合理内容，集合字段没有内容时返回空数组。
 
+        输出格式必须严格遵守 AiDiagnosticReport 的字段定义。
+        
+        只允许输出以下 6 个字段：
+        - target
+        - problems
+        - riskLevel
+        - causes
+        - conclusion
+        - suggestions
+        
+        禁止输出 healthStatus 或其他未定义字段。
+        必须返回合法 JSON，不允许使用 Markdown 代码块包裹。
+        
         用户问题：
         {question}
 
@@ -229,6 +242,18 @@ public class OpsPromptTemplates {
            - 不要简单复制 Evaluator 的 feedback。
            - 必须真正落实合理的修改意见。
            - 保持原始报告的数据口径和技术严谨性。
+           
+        只允许输出以下 6 个字段：
+        - target
+        - problems
+        - riskLevel
+        - causes
+        - conclusion
+        - suggestions
+        
+        禁止输出 healthStatus 或其他未定义字段。
+        必须返回合法 JSON，不允许使用 Markdown 代码块包裹。
+        
 
         只返回符合 AiDiagnosticReport 结构的完整诊断报告，不要输出额外解释。
         """;

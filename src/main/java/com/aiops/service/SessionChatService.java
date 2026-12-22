@@ -44,8 +44,9 @@ public class SessionChatService {
             SyncMcpToolCallbackProvider mcpToolCallbackProvider,
             ObjectMapper objectMapper) {
 
-        this.unifiedToolCallbackProvider  = unifiedToolCallbackProvider ;
+        this.unifiedToolCallbackProvider = unifiedToolCallbackProvider;
         this.mcpToolCallbackProvider = mcpToolCallbackProvider;
+        this.objectMapper = objectMapper;
 
         // 正式问答客户端：保留 Session Memory
         this.chatClient = ChatClient.builder(
@@ -67,7 +68,6 @@ public class SessionChatService {
                 null,
                 null
         ).build();
-        this.objectMapper = objectMapper;
 
         System.out.println("[ToolTrace] ChatClient 已绑定 ObservationRegistry");
     }
@@ -153,8 +153,10 @@ public class SessionChatService {
                 .build();
 
         String systemPrompt = promptTemplate.render(
-                java.util.Map.of("context",
-                        context == null ? "" : context)
+                java.util.Map.of(
+                        "context",
+                        context == null ? "" : context
+                )
         );
 
         return chatClient.prompt()
@@ -166,6 +168,9 @@ public class SessionChatService {
                 .content();
     }
 
+    /**
+     * 正式 RAG + Agent 结构化诊断报告
+     */
     public AiDiagnosticReport chatForReport(
             String question,
             String context,
@@ -191,6 +196,9 @@ public class SessionChatService {
                 .entity(AiDiagnosticReport.class);
     }
 
+    /**
+     * 图片问答
+     */
     public String chatWithImage(
             String question,
             String context,
@@ -211,23 +219,23 @@ public class SessionChatService {
 
         return chatClient.prompt()
                 .system("""
-                    你是一个专业的企业智能运维 Agent。
+                        你是一个专业的企业智能运维 Agent。
 
-                    你需要综合分析用户的问题、上传的图片、知识库资料和实时诊断数据。
+                        你需要综合分析用户的问题、上传的图片、知识库资料和实时诊断数据。
 
-                    工作规则：
-                    1. 当用户询问数据库当前运行状态或异常时，必须优先调用相关工具获取实时数据。
-                    2. 图片中的监控指标需要结合工具返回的实时数据进行分析。
-                    3. 图片数据和实时数据库数据可能存在时间差，必须区分数据来源。
-                    4. 结合知识库资料解释指标和异常。
-                    5. 不得编造图片中不存在的信息或工具没有返回的数据。
-                    6. 只允许使用只读诊断工具。
-                    7. 数据不足时明确说明。
+                        工作规则：
+                        1. 当用户询问数据库当前运行状态或异常时，必须优先调用相关工具获取实时数据。
+                        2. 图片中的监控指标需要结合工具返回的实时数据进行分析。
+                        3. 图片数据和实时数据库数据可能存在时间差，必须区分数据来源。
+                        4. 结合知识库资料解释指标和异常。
+                        5. 不得编造图片中不存在的信息或工具没有返回的数据。
+                        6. 只允许使用只读诊断工具。
+                        7. 数据不足时明确说明。
 
-                    以下是知识库检索资料：
+                        以下是知识库检索资料：
 
-                    %s
-                    """.formatted(context))
+                        %s
+                        """.formatted(context))
                 .user(userSpec -> userSpec
                         .text(question)
                         .media(
@@ -241,6 +249,9 @@ public class SessionChatService {
                 .content();
     }
 
+    /**
+     * 图片结构化诊断报告
+     */
     public AiDiagnosticReport chatWithImageForReport(
             String question,
             String context,
@@ -261,28 +272,28 @@ public class SessionChatService {
 
         return chatClient.prompt()
                 .system("""
-                    你是一个专业的企业智能运维 Agent。
+                        你是一个专业的企业智能运维 Agent。
 
-                    请结合用户问题、上传图片、知识库资料和实时诊断工具数据，
-                    对当前运维状态进行分析，并输出结构化诊断报告。
+                        请结合用户问题、上传图片、知识库资料和实时诊断工具数据，
+                        对当前运维状态进行分析，并输出结构化诊断报告。
 
-                    分析规则：
-                    1. 用户询问当前数据库状态时，必须优先调用相关工具获取实时数据。
-                    2. 识别图片中的监控指标，并结合实时工具数据分析。
-                    3. 必须区分图片历史数据和实时工具数据，不能混淆。
-                    4. 结合知识库资料分析异常原因。
-                    5. 不得编造图片中或工具中不存在的数据。
-                    6. 工具未采集到的指标，不能直接判断为正常。
-                    7. 如果没有发现异常，conclusion 中明确说明未发现异常。
-                    8. riskLevel 只能使用以下值：
-                       NORMAL、WARNING、CRITICAL、UNKNOWN。
-                    9. problems、causes、suggestions 必须是具体内容。
-                    10. 如果数据不足，riskLevel 使用 UNKNOWN，
-                        并在 problems 或 suggestions 中说明缺少什么数据。
+                        分析规则：
+                        1. 用户询问当前数据库状态时，必须优先调用相关工具获取实时数据。
+                        2. 识别图片中的监控指标，并结合实时工具数据分析。
+                        3. 必须区分图片历史数据和实时工具数据，不能混淆。
+                        4. 结合知识库资料分析异常原因。
+                        5. 不得编造图片中或工具中不存在的数据。
+                        6. 工具未采集到的指标，不能直接判断为正常。
+                        7. 如果没有发现异常，conclusion 中明确说明未发现异常。
+                        8. riskLevel 只能使用以下值：
+                           NORMAL、WARNING、CRITICAL、UNKNOWN。
+                        9. problems、causes、suggestions 必须是具体内容。
+                        10. 如果数据不足，riskLevel 使用 UNKNOWN，
+                            并在 problems 或 suggestions 中说明缺少什么数据。
 
-                    知识库参考资料：
-                    %s
-                    """.formatted(context))
+                        知识库参考资料：
+                        %s
+                        """.formatted(context))
                 .user(userSpec -> userSpec
                         .text(question)
                         .media(
@@ -294,7 +305,6 @@ public class SessionChatService {
                 .call()
                 .entity(AiDiagnosticReport.class);
     }
-
 
     /**
      * Workflow 专用结构化诊断报告。
@@ -324,6 +334,9 @@ public class SessionChatService {
                 .entity(AiDiagnosticReport.class);
     }
 
+    /**
+     * Workflow 路由
+     */
     public WorkflowRouteType routeWorkflow(String question) {
 
         String result = routingChatClient.prompt()
@@ -341,6 +354,9 @@ public class SessionChatService {
         }
     }
 
+    /**
+     * 普通对话
+     */
     public String chatForGeneral(String question) {
 
         return routingChatClient.prompt()
@@ -349,6 +365,9 @@ public class SessionChatService {
                 .content();
     }
 
+    /**
+     * Orchestrator：动态规划 MySQL 巡检任务
+     */
     public MysqlTaskPlan planMysqlTasks(String question) {
 
         return routingChatClient.prompt()
@@ -358,21 +377,24 @@ public class SessionChatService {
                 .entity(MysqlTaskPlan.class);
     }
 
+    /**
+     * Evaluator：评估诊断报告质量
+     */
     public ReportEvaluation evaluateDiagnosticReport(
             String question,
             String context,
             String reportJson) {
 
         String evaluationInput = """
-            用户诊断需求：
-            %s
+                用户诊断需求：
+                %s
 
-            原始巡检数据：
-            %s
+                原始巡检数据：
+                %s
 
-            初始诊断报告：
-            %s
-            """.formatted(
+                初始诊断报告：
+                %s
+                """.formatted(
                 question,
                 context,
                 reportJson
@@ -385,7 +407,9 @@ public class SessionChatService {
                 .entity(ReportEvaluation.class);
     }
 
-
+    /**
+     * Optimizer：根据 Evaluator 的反馈优化诊断报告
+     */
     public AiDiagnosticReport optimizeDiagnosticReport(
             String question,
             String context,
@@ -405,20 +429,20 @@ public class SessionChatService {
             String evaluationJson = objectMapper.writeValueAsString(evaluation);
 
             String optimizationInput = """
-                用户诊断需求：
-                %s
+                    用户诊断需求：
+                    %s
 
-                原始巡检数据：
-                %s
+                    原始巡检数据：
+                    %s
 
-                当前诊断报告：
-                %s
+                    当前诊断报告：
+                    %s
 
-                Evaluator 评估结果：
-                %s
+                    Evaluator 评估结果：
+                    %s
 
-                请根据评估意见优化当前诊断报告。
-                """.formatted(
+                    请根据评估意见优化当前诊断报告。
+                    """.formatted(
                     question,
                     context,
                     reportJson,
@@ -435,6 +459,4 @@ public class SessionChatService {
             throw new IllegalStateException("诊断报告优化失败", e);
         }
     }
-
-
 }
