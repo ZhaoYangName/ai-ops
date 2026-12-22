@@ -3,6 +3,7 @@ package com.aiops.service;
 
 import com.aiops.entity.AiDiagnosticReport;
 import com.aiops.entity.KnowledgeBase;
+import com.aiops.entity.MysqlTaskPlan;
 import com.aiops.service.advisor.OpsAdvisor;
 import com.aiops.service.prompt.OpsPromptTemplates;
 import com.aiops.service.tool.UnifiedToolCallbackProvider;
@@ -341,6 +342,15 @@ public class SessionChatService {
                 .user(question)
                 .call()
                 .content();
+    }
+
+    public MysqlTaskPlan planMysqlTasks(String question) {
+
+        return routingChatClient.prompt()
+                .system(OpsPromptTemplates.MYSQL_TASK_ORCHESTRATOR_SYSTEM)
+                .user(question)
+                .call()
+                .entity(MysqlTaskPlan.class);
     }
 
 }

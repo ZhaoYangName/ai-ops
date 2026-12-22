@@ -1,7 +1,9 @@
 package com.aiops.controller;
 
+import com.aiops.entity.MysqlTaskPlan;
 import com.aiops.service.AiService;
 import com.aiops.service.SessionChatService;
+import com.aiops.service.workflow.OrchestratorWorkersWorkflow;
 import com.aiops.service.workflow.RoutingWorkflow;
 import com.aiops.service.workflow.WorkflowRouteType;
 import org.springframework.http.MediaType;
@@ -19,14 +21,17 @@ public class AiController {
     private final AiService aiService;
     private final SessionChatService sessionChatService;
     private final RoutingWorkflow routingWorkflow;
+    private final OrchestratorWorkersWorkflow orchestratorWorkersWorkflow;
 
     public AiController(
             AiService aiService,
             SessionChatService sessionChatService,
-            RoutingWorkflow routingWorkflow) {
+            RoutingWorkflow routingWorkflow,
+            OrchestratorWorkersWorkflow orchestratorWorkersWorkflow) {
         this.aiService = aiService;
         this.sessionChatService = sessionChatService;
         this.routingWorkflow = routingWorkflow;
+        this.orchestratorWorkersWorkflow = orchestratorWorkersWorkflow;
     }
 
     @GetMapping("/ask")
@@ -107,5 +112,31 @@ public class AiController {
         }
 
         return routingWorkflow.execute(question, conversationId);
+    }
+
+    @PostMapping("/workflow/orchestrator/plan")
+    public MysqlTaskPlan testOrchestratorPlan(
+            @RequestBody Map<String, String> request) {
+
+        String question = request.get("question");
+
+        if (question == null || question.isBlank()) {
+            throw new IllegalArgumentException("question 不能为空");
+        }
+
+        return sessionChatService.planMysqlTasks(question);
+    }
+
+    @PostMapping("/workflow/orchestrator/execute")
+    public Map<String, Object> executeOrchestratorWorkflow(
+            @RequestBody Map<String, String> request) {
+
+        String question = request.get("question");
+
+        if (question == null || question.isBlank()) {
+            throw new IllegalArgumentException("question 不能为空");
+        }
+
+        return orchestratorWorkersWorkflow.execute(question);
     }
 }
