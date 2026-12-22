@@ -39,12 +39,9 @@ public class OrchestratorWorkersWorkflow {
         this.objectMapper = objectMapper;
     }
 
-    /**
-     * Orchestrator-Workers + Evaluator-Optimizer 工作流入口
-     */
     public Map<String, Object> execute(String question) {
 
-        // 1. Orchestrator：根据用户需求动态生成任务计划
+        // 1. Orchestrator 动态生成任务计划
         MysqlTaskPlan taskPlan =
                 sessionChatService.planMysqlTasks(question);
 
@@ -54,7 +51,7 @@ public class OrchestratorWorkersWorkflow {
             throw new IllegalStateException("Orchestrator 未生成有效任务计划");
         }
 
-        // 2. Workers：根据任务计划并行执行诊断任务
+        // 2. Workers 并行执行任务
         List<CompletableFuture<Map<String, Object>>> futures =
                 taskPlan.getTasks().stream()
                         .map(taskType -> CompletableFuture.supplyAsync(
@@ -68,7 +65,7 @@ public class OrchestratorWorkersWorkflow {
                         .map(CompletableFuture::join)
                         .collect(Collectors.toList());
 
-        // 3. 汇总工作流执行结果
+        // 3. 汇总 Workflow 执行结果
         Map<String, Object> workflowResult = new LinkedHashMap<>();
 
         workflowResult.put("workflowName", "MySQL Orchestrator-Workers 工作流");
@@ -78,14 +75,27 @@ public class OrchestratorWorkersWorkflow {
         workflowResult.put("plannedTasks", taskPlan.getTasks());
         workflowResult.put("workerResults", workerResults);
 
-        // 4. Evaluator-Optimizer：生成、评估、优化诊断报告
-        try {
-            // 原始巡检数据，后续每一轮优化和评估都使用同一份数据
-            String context = objectMapper.writeValueAsString(workflowResult);
+        String context;
 
-            // 4.1 生成初始报告
-            AiDiagnosticReport report =
-                    sessionChatService.chatForWorkflowReport(question, context);
+        try {
+            context = objectMapper.writeValueAsString(workflowResult);
+        } catch (Exception e) {
+            workflowResult.put("report", null);
+            workflowResult.put("reportError", e.getMessage());
+            workflowResult.put("evaluation", null);
+            workflowResult.put("evaluationPassed", false);
+            workflowResult.put("optimizationCount", 0);
+            return workflowResult;
+        }
+
+        // 4. 生成初始诊断报告
+        AiDiagnosticReport report;
+
+        try {
+            report = sessionChatService.chatForWorkflowReport(
+                    question,
+                    context
+            );
 
             if (report == null) {
                 throw new IllegalStateException("LLM 未生成有效诊断报告");
@@ -93,82 +103,96 @@ public class OrchestratorWorkersWorkflow {
 
             workflowResult.put("report", report);
 
-            // 4.2 第一次评估
-            ReportEvaluation evaluation = evaluateReport(
-                    question, context, report
-            );
-
-            workflowResult.put("evaluation", evaluation);
-
-            int optimizationCount = 0;
-
-            // 4.3 未通过评估时，进入优化循环
-            while (Boolean.FALSE.equals(evaluation.getPassed())
-                    && optimizationCount < MAX_OPTIMIZATION_COUNT) {
-
-                // 优化前保存当前报告和评估结果
-                AiDiagnosticReport previousReport = report;
-                ReportEvaluation previousEvaluation = evaluation;
-
-                try {
-                    // Optimizer：根据评估意见优化报告
-                    AiDiagnosticReport optimizedReport =
-                            sessionChatService.optimizeDiagnosticReport(
-                                    question,
-                                    context,
-                                    report,
-                                    evaluation
-                            );
-
-                    if (optimizedReport == null) {
-                        throw new IllegalStateException("Optimizer 未生成有效报告");
-                    }
-
-                    optimizationCount++;
-
-                    report = optimizedReport;
-                    workflowResult.put("report", report);
-
-                    // 优化后重新评估
-                    evaluation = evaluateReport(
-                            question, context, report
-                    );
-
-                    workflowResult.put("evaluation", evaluation);
-
-                } catch (Exception e) {
-                    // 优化或重新评估失败，保留上一版有效结果
-                    report = previousReport;
-                    evaluation = previousEvaluation;
-
-                    workflowResult.put("report", report);
-                    workflowResult.put("evaluation", evaluation);
-                    workflowResult.put("optimizationError", e.getMessage());
-
-                    break;
-                }
-            }
-
-            // 4.4 记录最终执行状态
-            workflowResult.put("optimizationCount", optimizationCount);
-            workflowResult.put(
-                    "evaluationPassed",
-                    evaluation.getPassed()
-            );
-
         } catch (Exception e) {
-            workflowResult.put("reportError", e.getMessage());
             workflowResult.put("report", null);
+            workflowResult.put("reportError", e.getMessage());
             workflowResult.put("evaluation", null);
             workflowResult.put("evaluationPassed", false);
             workflowResult.put("optimizationCount", 0);
+            return workflowResult;
         }
+
+        // 5. Evaluator 评估初始报告
+        ReportEvaluation evaluation;
+
+        try {
+            evaluation = evaluateReport(question, context, report);
+
+            workflowResult.put("evaluation", evaluation);
+
+        } catch (Exception e) {
+            // 评估失败不影响已经生成的诊断报告
+            workflowResult.put("evaluation", null);
+            workflowResult.put("evaluationError", e.getMessage());
+            workflowResult.put("evaluationPassed", false);
+            workflowResult.put("optimizationCount", 0);
+            return workflowResult;
+        }
+
+        // 6. Evaluator-Optimizer 自动优化循环
+        int optimizationCount = 0;
+
+        while (Boolean.FALSE.equals(evaluation.getPassed())
+                && optimizationCount < MAX_OPTIMIZATION_COUNT) {
+
+            // 保存当前已通过生成和评估的版本
+            AiDiagnosticReport previousReport = report;
+            ReportEvaluation previousEvaluation = evaluation;
+
+            try {
+                // 生成优化候选报告
+                AiDiagnosticReport optimizedReport =
+                        sessionChatService.optimizeDiagnosticReport(
+                                question,
+                                context,
+                                previousReport,
+                                previousEvaluation
+                        );
+
+                if (optimizedReport == null) {
+                    throw new IllegalStateException("Optimizer 未生成有效报告");
+                }
+
+                optimizationCount++;
+
+                // 对优化后的候选报告重新评估
+                ReportEvaluation optimizedEvaluation =
+                        evaluateReport(
+                                question,
+                                context,
+                                optimizedReport
+                        );
+
+                // 只有重新评估成功，才正式替换当前版本
+                report = optimizedReport;
+                evaluation = optimizedEvaluation;
+
+                workflowResult.put("report", report);
+                workflowResult.put("evaluation", evaluation);
+
+            } catch (Exception e) {
+
+                // 优化或重新评估失败，回退到上一版
+                report = previousReport;
+                evaluation = previousEvaluation;
+
+                workflowResult.put("report", report);
+                workflowResult.put("evaluation", evaluation);
+                workflowResult.put("optimizationError", e.getMessage());
+
+                break;
+            }
+        }
+
+        // 7. 返回最终结果
+        workflowResult.put("optimizationCount", optimizationCount);
+        workflowResult.put("evaluationPassed", evaluation.getPassed());
 
         return workflowResult;
     }
 
     /**
-     * 统一执行报告评估
+     * 评估诊断报告，并校验评估结果。
      */
     private ReportEvaluation evaluateReport(
             String question,
