@@ -4,10 +4,12 @@ package com.aiops.service;
 import com.aiops.entity.AiDiagnosticReport;
 import com.aiops.entity.KnowledgeBase;
 import com.aiops.entity.MysqlTaskPlan;
+import com.aiops.entity.ReportEvaluation;
 import com.aiops.service.advisor.OpsAdvisor;
 import com.aiops.service.prompt.OpsPromptTemplates;
 import com.aiops.service.tool.UnifiedToolCallbackProvider;
 import com.aiops.service.workflow.WorkflowRouteType;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.observation.ObservationRegistry;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
@@ -32,13 +34,15 @@ public class SessionChatService {
     private final ChatClient routingChatClient;
     private final UnifiedToolCallbackProvider unifiedToolCallbackProvider;
     private final SyncMcpToolCallbackProvider mcpToolCallbackProvider;
+    private final ObjectMapper objectMapper;
 
     public SessionChatService(
             ChatModel chatModel,
             SessionService sessionService,
             UnifiedToolCallbackProvider unifiedToolCallbackProvider,
             ObservationRegistry aiObservationRegistry,
-            SyncMcpToolCallbackProvider mcpToolCallbackProvider) {
+            SyncMcpToolCallbackProvider mcpToolCallbackProvider,
+            ObjectMapper objectMapper) {
 
         this.unifiedToolCallbackProvider  = unifiedToolCallbackProvider ;
         this.mcpToolCallbackProvider = mcpToolCallbackProvider;
@@ -63,6 +67,7 @@ public class SessionChatService {
                 null,
                 null
         ).build();
+        this.objectMapper = objectMapper;
 
         System.out.println("[ToolTrace] ChatClient 已绑定 ObservationRegistry");
     }
@@ -352,5 +357,84 @@ public class SessionChatService {
                 .call()
                 .entity(MysqlTaskPlan.class);
     }
+
+    public ReportEvaluation evaluateDiagnosticReport(
+            String question,
+            String context,
+            String reportJson) {
+
+        String evaluationInput = """
+            用户诊断需求：
+            %s
+
+            原始巡检数据：
+            %s
+
+            初始诊断报告：
+            %s
+            """.formatted(
+                question,
+                context,
+                reportJson
+        );
+
+        return routingChatClient.prompt()
+                .system(OpsPromptTemplates.REPORT_EVALUATOR_SYSTEM)
+                .user(evaluationInput)
+                .call()
+                .entity(ReportEvaluation.class);
+    }
+
+
+    public AiDiagnosticReport optimizeDiagnosticReport(
+            String question,
+            String context,
+            AiDiagnosticReport report,
+            ReportEvaluation evaluation) {
+
+        if (report == null) {
+            throw new IllegalArgumentException("待优化报告不能为空");
+        }
+
+        if (evaluation == null) {
+            throw new IllegalArgumentException("报告评估结果不能为空");
+        }
+
+        try {
+            String reportJson = objectMapper.writeValueAsString(report);
+            String evaluationJson = objectMapper.writeValueAsString(evaluation);
+
+            String optimizationInput = """
+                用户诊断需求：
+                %s
+
+                原始巡检数据：
+                %s
+
+                当前诊断报告：
+                %s
+
+                Evaluator 评估结果：
+                %s
+
+                请根据评估意见优化当前诊断报告。
+                """.formatted(
+                    question,
+                    context,
+                    reportJson,
+                    evaluationJson
+            );
+
+            return routingChatClient.prompt()
+                    .system(OpsPromptTemplates.REPORT_OPTIMIZER_SYSTEM)
+                    .user(optimizationInput)
+                    .call()
+                    .entity(AiDiagnosticReport.class);
+
+        } catch (Exception e) {
+            throw new IllegalStateException("诊断报告优化失败", e);
+        }
+    }
+
 
 }

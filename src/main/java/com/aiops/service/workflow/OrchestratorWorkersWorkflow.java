@@ -3,6 +3,7 @@ package com.aiops.service.workflow;
 
 import com.aiops.entity.AiDiagnosticReport;
 import com.aiops.entity.MysqlTaskPlan;
+import com.aiops.entity.ReportEvaluation;
 import com.aiops.service.SessionChatService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -77,18 +78,40 @@ public class OrchestratorWorkersWorkflow {
         workflowResult.put("workerResults", workerResults);
 
         // 4. 将所有 Worker 结果交给 LLM，生成综合诊断报告
+
         try {
+            // 1. 序列化原始巡检数据，作为报告生成依据
             String context = objectMapper.writeValueAsString(workflowResult);
 
+            // 2. 生成初始诊断报告
             AiDiagnosticReport report =
                     sessionChatService.chatForWorkflowReport(question, context);
 
             workflowResult.put("report", report);
 
+            // 3. 单独评估报告，避免评估失败影响已经生成的报告
+            try {
+                String reportJson = objectMapper.writeValueAsString(report);
+
+                ReportEvaluation evaluation =
+                        sessionChatService.evaluateDiagnosticReport(
+                                question,
+                                context,
+                                reportJson
+                        );
+
+                workflowResult.put("evaluation", evaluation);
+
+            } catch (Exception e) {
+                workflowResult.put("evaluation", null);
+                workflowResult.put("evaluationError", e.getMessage());
+            }
+
         } catch (Exception e) {
             workflowResult.put("report", null);
             workflowResult.put("reportError", e.getMessage());
         }
+
 
         return workflowResult;
     }
