@@ -4,21 +4,21 @@ package com.aiops.service;
 import com.aiops.entity.AiDiagnosticReport;
 import com.aiops.entity.KnowledgeBase;
 import com.aiops.service.advisor.OpsAdvisor;
-import com.aiops.service.tool.AiToolRegistry;
+import com.aiops.service.prompt.OpsPromptTemplates;
 import com.aiops.service.tool.UnifiedToolCallbackProvider;
+import com.aiops.service.workflow.WorkflowRouteType;
 import io.micrometer.observation.ObservationRegistry;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.ai.session.SessionService;
-import org.springframework.ai.session.advisor.SessionAdvisors;
-import org.springframework.stereotype.Service;
-import org.springframework.core.io.ByteArrayResource;
-import org.springframework.util.MimeTypeUtils;
-import org.springframework.web.multipart.MultipartFile;
-import org.springframework.ai.template.st.StTemplateRenderer;
 import org.springframework.ai.chat.prompt.PromptTemplate;
 import org.springframework.ai.mcp.SyncMcpToolCallbackProvider;
-import com.aiops.service.prompt.OpsPromptTemplates;
+import org.springframework.ai.session.SessionService;
+import org.springframework.ai.session.advisor.SessionAdvisors;
+import org.springframework.ai.template.st.StTemplateRenderer;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.stereotype.Service;
+import org.springframework.util.MimeTypeUtils;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.util.List;
@@ -288,4 +288,59 @@ public class SessionChatService {
                 .call()
                 .entity(AiDiagnosticReport.class);
     }
+
+
+    /**
+     * Workflow 专用结构化诊断报告。
+     *
+     * 只分析 Workflow 已经采集的数据，
+     * 不注册运维工具，不使用 Session Memory。
+     */
+    public AiDiagnosticReport chatForWorkflowReport(
+            String question,
+            String context) {
+
+        PromptTemplate promptTemplate = PromptTemplate.builder()
+                .renderer(StTemplateRenderer.builder().build())
+                .template(OpsPromptTemplates.REPORT_SYSTEM)
+                .build();
+
+        String systemPrompt = promptTemplate.render(
+                java.util.Map.of(
+                        "question", question,
+                        "context", context == null ? "" : context
+                )
+        );
+
+        return routingChatClient.prompt()
+                .system(systemPrompt)
+                .call()
+                .entity(AiDiagnosticReport.class);
+    }
+
+    public WorkflowRouteType routeWorkflow(String question) {
+
+        String result = routingChatClient.prompt()
+                .system(OpsPromptTemplates.WORKFLOW_ROUTER_SYSTEM
+                        .replace("{question}", question))
+                .call()
+                .content();
+
+        try {
+            return WorkflowRouteType.valueOf(
+                    result.trim().toUpperCase()
+            );
+        } catch (Exception e) {
+            return WorkflowRouteType.GENERAL;
+        }
+    }
+
+    public String chatForGeneral(String question) {
+
+        return routingChatClient.prompt()
+                .user(question)
+                .call()
+                .content();
+    }
+
 }

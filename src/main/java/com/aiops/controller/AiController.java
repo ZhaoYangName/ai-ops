@@ -2,11 +2,14 @@ package com.aiops.controller;
 
 import com.aiops.service.AiService;
 import com.aiops.service.SessionChatService;
+import com.aiops.service.workflow.RoutingWorkflow;
+import com.aiops.service.workflow.WorkflowRouteType;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @RestController
@@ -15,12 +18,15 @@ public class AiController {
 
     private final AiService aiService;
     private final SessionChatService sessionChatService;
+    private final RoutingWorkflow routingWorkflow;
 
     public AiController(
             AiService aiService,
-            SessionChatService sessionChatService) {
+            SessionChatService sessionChatService,
+            RoutingWorkflow routingWorkflow) {
         this.aiService = aiService;
         this.sessionChatService = sessionChatService;
+        this.routingWorkflow = routingWorkflow;
     }
 
     @GetMapping("/ask")
@@ -69,5 +75,37 @@ public class AiController {
 
         return aiService.askWithImageForReport(
                 knowledgeId, question, conversationId, file);
+    }
+
+    @GetMapping("/workflow/route")
+    public Map<String, Object> testWorkflowRoute(
+            @RequestParam String question) {
+
+        WorkflowRouteType routeType =
+                sessionChatService.routeWorkflow(question);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("question", question);
+        result.put("routeType", routeType);
+
+        return result;
+    }
+
+    @PostMapping("/workflow/route/execute")
+    public Map<String, Object> executeRoutingWorkflow(
+            @RequestBody Map<String, String> request) {
+
+        String question = request.get("question");
+        String conversationId = request.get("conversationId");
+
+        if (question == null || question.isBlank()) {
+            throw new IllegalArgumentException("question 不能为空");
+        }
+
+        if (conversationId == null || conversationId.isBlank()) {
+            throw new IllegalArgumentException("conversationId 不能为空");
+        }
+
+        return routingWorkflow.execute(question, conversationId);
     }
 }
